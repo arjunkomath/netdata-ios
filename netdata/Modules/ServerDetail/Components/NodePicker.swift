@@ -124,6 +124,24 @@ import SwiftUI
         }
     }
 
+    /// Selects a node by machine GUID, or the Agent itself for nil. Works before the node list has loaded
+    /// (e.g. for a tapped alert): the refresh drops the choice if this Parent doesn't store that node.
+    func select(guid: String?) {
+        guard let guid, guid != parentNode?.mg, guid != parentGuid?.lowercased() else {
+            select(nil)
+            return
+        }
+
+        if let node = nodes.first(where: { $0.mg.lowercased() == guid.lowercased() }) {
+            select(node)
+            return
+        }
+
+        selectedGuid = guid
+        UserDefaults.standard.set(guid, forKey: storageKey)
+        refresh()
+    }
+
     func select(_ node: NetdataNode?) {
         let guid = node.flatMap { $0.mg == parentNode?.mg ? nil : $0.mg }
         guard guid != selectedGuid else { return }

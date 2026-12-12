@@ -23,8 +23,12 @@ struct SettingsView: View {
     @State private var showPushPermissionAlert = false
     @State private var hasPushPermission = false
     @State private var alertNotifications = false
-    @State private var showApiKeyCopiedToast = false
+    @State private var showToast = false
+    @State private var toastTitle = ""
+    @State private var toastSubtitle: String?
+    @State private var toastIsError = false
     @State private var showRotateApiKeyAlert = false
+    @State private var isSendingTestNotification = false
 
     private var versionNumber: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? NSLocalizedString("Error", comment: "")
@@ -84,7 +88,7 @@ struct SettingsView: View {
                 
                 if userService.userData != nil {
                     Section(header: Text("Alert Notifications"),
-                            footer: Text("Get instant push notifications for alerts from your Netdata instance. Requires access to the terminal where Netdata Agent is running to configure custom notifications.")) {
+                            footer: Text("Get instant push notifications for alerts from your Netdata instance. Paste the setup snippet at the end of health_alarm_notify.conf on each Netdata Agent. Tapping an alert opens that server's alarms.")) {
                         Toggle(isOn: $alertNotifications) {
                             Label("Enable alerts", systemImage: "bell")
                         }
@@ -131,12 +135,35 @@ struct SettingsView: View {
                             makeRow(image: "macbook.and.ipad", text: "\(tokens.count) devices registered")
                         }
                         
-                        if alertNotifications {
+                        if alertNotifications, let apiKey = userService.userData?.api_key {
+                            let snippet = UserService.alertSetupSnippet(apiKey: apiKey)
+                            
                             Button(action: {
-                                UIPasteboard.general.string = userService.userData?.api_key
-                                showApiKeyCopiedToast = true
+                                Task { await sendTestNotification() }
                             }) {
-                                Label("Copy API key", systemImage: "doc.on.doc")
+                                HStack {
+                                    Label("Send test notification", systemImage: "paperplane")
+                                        .foregroundColor(.accentColor)
+                                    Spacer()
+                                    if isSendingTestNotification {
+                                        ProgressView()
+                                    }
+                                }
+                            }
+                            .disabled(isSendingTestNotification)
+                            
+                            Button(action: {
+                                UIPasteboard.general.string = snippet
+                                presentToast(title: "Setup snippet copied")
+                            }) {
+                                Label("Copy setup snippet", systemImage: "doc.on.doc")
+                                    .foregroundColor(.accentColor)
+                            }
+                            
+                            ShareLink(item: snippet,
+                                      subject: Text("Netdata alert setup"),
+                                      preview: SharePreview("Netdata alert setup")) {
+                                Label("Share setup snippet", systemImage: "square.and.arrow.up")
                                     .foregroundColor(.accentColor)
                             }
                             
@@ -148,7 +175,7 @@ struct SettingsView: View {
                             }
                             .alert(isPresented: $showRotateApiKeyAlert) {
                                 Alert(title: Text("Confirm API Key Rotation"),
-                                      message: Text("Rotating your API key will immediately generate a new key and deactivate the current one; do you want to proceed?"),
+                                      message: Text("Rotating your API key will immediately generate a new key and deactivate the current one. Servers stop sending alerts until you replace the setup snippet on them. Do you want to proceed?"),
                                       primaryButton: .default(Text("Confirm")) {
                                     Task {
                                         await userService.rotateApiKey()
@@ -224,11 +251,12 @@ struct SettingsView: View {
                     dismissButton
                 }
             }
-            .toast(isPresenting: $showApiKeyCopiedToast) {
+            .toast(isPresenting: $showToast) {
                 AlertToast(
                     displayMode: .banner(.pop),
-                    type: .complete(.green),
-                    title: "API key copied to clipboard"
+                    type: toastIsError ? .error(.red) : .complete(.green),
+                    title: toastTitle,
+                    subTitle: toastSubtitle
                 )
             }
             .alert(isPresented: $showPushPermissionAlert) {
@@ -249,6 +277,25 @@ struct SettingsView: View {
             dismiss()
         }) {
             Label("Close", systemImage: "xmark")
+        }
+    }
+    
+    private func presentToast(title: String, subtitle: String? = nil, isError: Bool = false) {
+        toastTitle = title
+        toastSubtitle = subtitle
+        toastIsError = isError
+        showToast = true
+    }
+    
+    private func sendTestNotification() async {
+        isSendingTestNotification = true
+        defer { isSendingTestNotification = false }
+        
+        do {
+            try await userService.sendTestNotification()
+            presentToast(title: "Test notification sent")
+        } catch {
+            presentToast(title: "Test notification failed", subtitle: error.localizedDescription, isError: true)
         }
     }
     

@@ -131,4 +131,68 @@ class UserService: ObservableObject, PublicCloudService {
             print("Rotate API key failed: \(error)")
         }
     }
+    
+    static let alertWebhookURL = "https://netdata.techulus.com/webhook/custom-alert-notification"
+    
+    /// Pasted at the end of the Agent's health_alarm_notify.conf, so it overrides the stock values above it.
+    /// Keep in step with docs/alert-notifications.md.
+    static func alertSetupSnippet(apiKey: String) -> String {
+        #"""
+        SEND_CUSTOM="YES"
+        DEFAULT_RECIPIENT_CUSTOM="mobile"
+        
+        custom_sender() {
+            info "Start sending custom notification"
+        
+            curl --silent --show-error --request POST \
+              --url '\#(alertWebhookURL)?apiKey=\#(apiKey)' \
+              --data-urlencode "title=Alarm raised for ${host}" \
+              --data-urlencode "body=${status_message}: ${alarm} ${raised_for}" \
+              --data-urlencode "host=${host}" \
+              --data-urlencode "agent_guid=${NETDATA_REGISTRY_UNIQUE_ID}" \
+              --data-urlencode "host_guid=${child_machine_guid}"
+        
+            info "Sent custom notification"
+        }
+        """#
+    }
+    
+    /// Sends a push through the same webhook the Agent uses, which checks the API key, the alerts toggle
+    /// and this device's token without involving a server.
+    func sendTestNotification() async throws {
+        guard let apiKey = userData?.api_key,
+              var components = URLComponents(string: Self.alertWebhookURL) else {
+            throw TestNotificationError(message: "Your account isn't ready yet. Try again in a moment.")
+        }
+        components.queryItems = [URLQueryItem(name: "apiKey", value: apiKey)]
+        guard let url = components.url else {
+            throw TestNotificationError(message: "Invalid webhook URL")
+        }
+        
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode([
+            "title": "Test notification",
+            "body": "Alert notifications are working on this device.",
+            "type": "test",
+        ])
+        
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(statusCode) else {
+            // The webhook explains its 4xx responses in plain text, e.g. "No device tokens found".
+            if let message = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !message.isEmpty, message.count < 200 {
+                throw TestNotificationError(message: message)
+            }
+            throw TestNotificationError(message: "Request failed (\(statusCode))")
+        }
+    }
+}
+
+struct TestNotificationError: LocalizedError {
+    let message: String
+    
+    var errorDescription: String? { message }
 }
