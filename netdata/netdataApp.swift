@@ -42,7 +42,25 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             }
         }
     }
-    
+
+    // Without this, alerts (and the in-app test notification) are dropped while the app is open.
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .list, .sound])
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        if let route = AlertRoute(userInfo: response.notification.request.content.userInfo) {
+            Task { @MainActor in
+                NotificationRouter.shared.pendingAlert = route
+            }
+        }
+        completionHandler()
+    }
+
 }
 
 @main
@@ -65,6 +83,7 @@ struct netdataApp: App {
             ServerListView()
                 .environmentObject(ServerService.shared)
                 .environmentObject(UserService.shared)
+                .environmentObject(NotificationRouter.shared)
                 .onAppear {
                     self.setupAppearance()
                 }

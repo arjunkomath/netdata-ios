@@ -79,6 +79,7 @@
 		55FC8F6E24BADA5B00CA8751 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55FC8F6D24BADA5B00CA8751 /* SettingsView.swift */; };
 		C0FFEE0B2E00000100A1B2C3 /* LiveMetricCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0A2E00000100A1B2C3 /* LiveMetricCards.swift */; };
 		C0FFEE0D2E00000100A1B2C3 /* NodePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0C2E00000100A1B2C3 /* NodePicker.swift */; };
+		C0FFEE0F2E00000100A1B2C3 /* AlertRouting.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE0E2E00000100A1B2C3 /* AlertRouting.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -177,6 +178,7 @@
 		55FC8F6D24BADA5B00CA8751 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		C0FFEE0A2E00000100A1B2C3 /* LiveMetricCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveMetricCards.swift; sourceTree = "<group>"; };
 		C0FFEE0C2E00000100A1B2C3 /* NodePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NodePicker.swift; sourceTree = "<group>"; };
+		C0FFEE0E2E00000100A1B2C3 /* AlertRouting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertRouting.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -325,6 +327,7 @@
 			isa = PBXGroup;
 			children = (
 				5508041324D04AA2002FFAA5 /* Components */,
+				C0FFEE0E2E00000100A1B2C3 /* AlertRouting.swift */,
 				55BFBA2824CC5875004461D3 /* ServerListViewModel.swift */,
 				55D1C52D24B95F580087F8A2 /* ServerListView.swift */,
 			);
@@ -607,6 +610,7 @@
 				55A3A0EF2B368DC200E4DB07 /* ServerDetailItem.swift in Sources */,
 				C0FFEE0B2E00000100A1B2C3 /* LiveMetricCards.swift in Sources */,
 				C0FFEE0D2E00000100A1B2C3 /* NodePicker.swift in Sources */,
+				C0FFEE0F2E00000100A1B2C3 /* AlertRouting.swift in Sources */,
 				558CABAC24B99931002D115B /* CloudModel.swift in Sources */,
 				55E2FCD62B370D4B00AB15A2 /* UserService.swift in Sources */,
 				55D3076F24D18F9600CF076B /* UserDefaults+Color.swift in Sources */,
