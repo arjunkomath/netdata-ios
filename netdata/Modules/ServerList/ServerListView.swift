@@ -444,10 +444,6 @@ private struct ServerListChrome: ViewModifier {
 // outside the grid. In dark mode that strip shows as a grey bar next to the black grid.
 private struct SidebarColumnBackground: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
-            content.containerBackground(Color(.systemGroupedBackground), for: .navigation)
-        } else {
-            content
-        }
+        content.containerBackground(Color(.systemGroupedBackground), for: .navigation)
     }
 }
