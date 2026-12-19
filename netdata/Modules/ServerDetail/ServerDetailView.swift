@@ -390,17 +390,21 @@ struct ServerDetailView: View {
                         .accessibilityAddTraits(.isButton)
                         .accessibilityAction { openChart(chart) }
                         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        // Only in Live: in History the card holds a chart, where press and hold scrubs, and
+                        // the context menu's own long press would win. An empty menu shows nothing.
                         .contextMenu {
-                            Button {
-                                openChart(chart)
-                            } label: {
-                                Label("Open Chart", systemImage: "chart.xyaxis.line")
-                            }
-                            Button(role: .destructive) {
-                                viewModel.removeBookmark(id: chart.id)
-                                userSettings.bookmarks.removeAll { $0 == chart.id }
-                            } label: {
-                                Label("Unpin", systemImage: "pin.slash")
+                            if dataMode == .now {
+                                Button {
+                                    openChart(chart)
+                                } label: {
+                                    Label("Open Chart", systemImage: "chart.xyaxis.line")
+                                }
+                                Button(role: .destructive) {
+                                    viewModel.removeBookmark(id: chart.id)
+                                    userSettings.bookmarks.removeAll { $0 == chart.id }
+                                } label: {
+                                    Label("Unpin", systemImage: "pin.slash")
+                                }
                             }
                         }
                 }

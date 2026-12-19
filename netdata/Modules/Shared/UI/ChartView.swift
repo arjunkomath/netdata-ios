@@ -57,17 +57,6 @@ struct ChartView: View {
                 }
 
                 if let selected {
-                    RuleMark(x: .value("Selected", selected.time))
-                        .foregroundStyle(Color.secondary.opacity(0.6))
-                        .lineStyle(.init(lineWidth: 1))
-                        .annotation(position: .top,
-                                    spacing: 0,
-                                    overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                            ChartSelectionCallout(sample: selected,
-                                                  series: series,
-                                                  showsSeconds: Self.sampleSpacing(samples) < 60)
-                        }
-
                     ForEach(selected.values, id: \.label) { entry in
                         PointMark(
                             x: .value("Time", selected.time),
@@ -76,11 +65,50 @@ struct ChartView: View {
                         .foregroundStyle(by: .value("Series", entry.label))
                         .symbolSize(36)
                     }
+
+                    // After the points, so its callout draws over them. The callout sits beside the line,
+                    // on the side with more room, so it doesn't hide the values being read.
+                    let isLeftHalf = selected.time < Self.midpoint(of: samples)
+                    RuleMark(x: .value("Selected", selected.time))
+                        .foregroundStyle(Color.primary.opacity(0.35))
+                        .lineStyle(.init(lineWidth: 1))
+                        .annotation(position: isLeftHalf ? .trailing : .leading,
+                                    alignment: .top,
+                                    spacing: 6,
+                                    overflowResolution: .init(x: .fit(to: .plot), y: .fit(to: .plot))) {
+                            ChartSelectionCallout(sample: selected,
+                                                  series: series,
+                                                  showsSeconds: Self.sampleSpacing(samples) < 60)
+                        }
                 }
             }
             // Explicit colours so the callout's dots can match the lines.
             .chartForegroundStyleScale(domain: series, range: series.indices.map(Self.seriesColor))
-            .chartXSelection(value: $rawSelectedTime)
+            // Not chartXSelection, chartGesture or a SwiftUI drag: each claims touches on the chart, so a
+            // tap never reaches the pinned card around it and a swipe starting on a chart doesn't scroll.
+            // UIKit's long press defers to the scroll view and lets quick taps fall through.
+            .chartOverlay { proxy in
+                GeometryReader { geometry in
+                    Rectangle()
+                        .fill(.clear)
+                        .contentShape(Rectangle())
+                        .gesture(ScrubGesture { location in
+                            if let location {
+                                select(at: location, proxy: proxy, geometry: geometry)
+                            } else {
+                                rawSelectedTime = nil
+                            }
+                        })
+                        .onContinuousHover { phase in
+                            switch phase {
+                            case .active(let location):
+                                select(at: location, proxy: proxy, geometry: geometry)
+                            case .ended:
+                                rawSelectedTime = nil
+                            }
+                        }
+                }
+            }
             .sensoryFeedback(trigger: selected?.time) { _, new in new == nil ? nil : .selection }
             .chartLegend(position: .bottom, alignment: .leading, spacing: 8)
             .chartXAxis {
@@ -110,6 +138,12 @@ struct ChartView: View {
             .animation(.easeInOut(duration: 0.2), value: isPlaceholder)
             .allowsHitTesting(!isPlaceholder)
         }
+    }
+
+    private func select(at location: CGPoint, proxy: ChartProxy, geometry: GeometryProxy) {
+        guard let plotFrame = proxy.plotFrame else { return }
+        let x = location.x - geometry[plotFrame].origin.x
+        rawSelectedTime = proxy.value(atX: x, as: Date.self)
     }
 
     static func seriesColor(_ index: Int) -> Color {
@@ -146,9 +180,34 @@ struct ChartView: View {
         return samples[low]
     }
 
+    static func midpoint(of samples: [ChartSample]) -> Date {
+        guard let first = samples.first?.time, let last = samples.last?.time else { return .distantPast }
+        return first.addingTimeInterval(last.timeIntervalSince(first) / 2)
+    }
+
     static func sampleSpacing(_ samples: [ChartSample]) -> TimeInterval {
         guard samples.count > 1, let first = samples.first, let last = samples.last else { return .infinity }
         return last.time.timeIntervalSince(first.time) / Double(samples.count - 1)
+    }
+}
+
+/// Reports the touch location while held, then nil once lifted or cancelled (e.g. by a scroll).
+private struct ScrubGesture: UIGestureRecognizerRepresentable {
+    var onChange: (CGPoint?) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let recognizer = UILongPressGestureRecognizer()
+        recognizer.minimumPressDuration = 0.25
+        return recognizer
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        switch recognizer.state {
+        case .began, .changed:
+            onChange(context.converter.localLocation)
+        default:
+            onChange(nil)
+        }
     }
 }
 
@@ -193,8 +252,10 @@ private struct ChartSelectionCallout: View {
         }
         .padding(8)
         .frame(minWidth: 110, maxWidth: 180)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        // Solid rather than a material: a material inside the plot smears the lines behind it into the text.
+        .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.quaternary))
+        .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
         .accessibilityElement(children: .combine)
     }
 }
