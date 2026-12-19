@@ -68,7 +68,7 @@ enum MetricFormat {
     }
 }
 
-private let dimensionPalette: [Color] = [.blue, .green, .orange, .purple, .pink, .teal, .yellow, .indigo, .mint, .brown]
+let dimensionPalette: [Color] = [.blue, .green, .orange, .purple, .pink, .teal, .yellow, .indigo, .mint, .brown]
 
 private func dimensionColor(_ dimension: MetricDimension) -> Color {
     dimensionPalette[dimension.index % dimensionPalette.count]
