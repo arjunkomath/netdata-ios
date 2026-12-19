@@ -11,6 +11,7 @@ import CloudKit
 
 struct ServerListView: View {
     @EnvironmentObject var serverService: ServerService
+    @EnvironmentObject private var notificationRouter: NotificationRouter
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     
@@ -26,6 +27,8 @@ struct ServerListView: View {
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     // Backs iOS 17's preferredCompactColumn without exposing an iOS 17-only type as stored state.
     @State private var showsDetailWhenCollapsed = false
+    @State private var requestedDetailTab: ServerDetailNavigationView.DetailTab?
+    @State private var alertTask: Task<Void, Never>?
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -58,6 +61,13 @@ struct ServerListView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .CKAccountChanged)) { _ in
             Task { await serverService.refresh() }
+        }
+        .onChange(of: notificationRouter.pendingAlert) {
+            openPendingAlert()
+        }
+        // On a cold launch the tapped alert arrives before the servers have loaded.
+        .onChange(of: serverService.refreshID) {
+            openPendingAlert()
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
@@ -108,7 +118,9 @@ struct ServerListView: View {
     @ViewBuilder
     private var detail: some View {
         if let server = selectedServer {
-            ServerDetailNavigationView(server: server, nodeSelection: nodeStore.selection(for: server))
+            ServerDetailNavigationView(server: server,
+                                       nodeSelection: nodeStore.selection(for: server),
+                                       requestedTab: $requestedDetailTab)
                 .id([server.id, server.url, server.basicAuthBase64])
         } else {
             VStack(spacing: 12) {
@@ -245,6 +257,51 @@ struct ServerListView: View {
 
     private var isLoadingServers: Bool {
         serverService.isCloudEnabled && serverService.isSynching && !hasServers
+    }
+
+    private func openPendingAlert() {
+        guard let route = notificationRouter.pendingAlert,
+              serverService.isCloudEnabled,
+              hasServers || !serverService.isSynching else { return }
+        notificationRouter.pendingAlert = nil
+
+        // The same Agent may be saved twice: prefer the one already open, then favourites.
+        let allServers = serverService.favouriteServers + serverService.defaultServers
+        let servers = allServers.filter { $0.id == selectedServerID } + allServers.filter { $0.id != selectedServerID }
+
+        alertTask?.cancel()
+        alertTask = Task {
+            var match = AlertServerResolver.match(route, in: servers)
+            if match == nil, let live = await AlertServerResolver.matchLive(route, in: servers) {
+                match = live.match
+                saveServerInfo(live.info, for: live.match.server)
+            }
+            guard let match, !Task.isCancelled else { return }
+
+            showSettings = false
+            showAddServer = false
+            showWelcome = false
+
+            nodeStore.selection(for: match.server).select(guid: match.nodeGuid)
+            selectedServerID = match.server.id
+            showsDetailWhenCollapsed = true
+            requestedDetailTab = .alarms
+        }
+    }
+
+    /// Saves a server's current GUID, so the next alert from it matches without asking every server.
+    private func saveServerInfo(_ info: ServerInfo, for server: NDServer) {
+        guard let record = server.record else { return }
+
+        var updated = NDServer(id: server.id,
+                               name: server.name,
+                               description: server.description,
+                               url: server.url,
+                               serverInfo: info,
+                               basicAuthBase64: server.basicAuthBase64,
+                               isFavourite: server.isFavourite)
+        updated.record = record
+        serverService.edit(server: updated)
     }
 
     private var serverListChrome: ServerListChrome {
@@ -387,10 +444,6 @@ private struct ServerListChrome: ViewModifier {
 // outside the grid. In dark mode that strip shows as a grey bar next to the black grid.
 private struct SidebarColumnBackground: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
-            content.containerBackground(Color(.systemGroupedBackground), for: .navigation)
-        } else {
-            content
-        }
+        content.containerBackground(Color(.systemGroupedBackground), for: .navigation)
     }
 }

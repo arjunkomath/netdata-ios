@@ -15,18 +15,21 @@ struct ServerDetailNavigationView: View {
     @State private var showsNodePicker = false
     @AppStorage(HistoryRange.storageKey) private var historyRange: HistoryRange = .defaultRange
     @ObservedObject var nodeSelection: NodeSelection
+    /// Set by the server list, e.g. when an alert notification is tapped; cleared once shown.
+    @Binding var requestedTab: DetailTab?
     @StateObject private var alarmsStore: AlarmsStore
     // Shared with the Alarms tab: UserSettings instances don't sync hidden alarms with each other,
     // so the badge must read the same one the tab writes to.
     @StateObject private var userSettings = UserSettings()
 
-    init(server: NDServer, nodeSelection: NodeSelection) {
+    init(server: NDServer, nodeSelection: NodeSelection, requestedTab: Binding<DetailTab?> = .constant(nil)) {
         self.server = server
         self.nodeSelection = nodeSelection
+        _requestedTab = requestedTab
         _alarmsStore = StateObject(wrappedValue: AlarmsStore(serverUrl: server.url, basicAuthBase64: server.basicAuthBase64))
     }
 
-    private enum DetailTab: Hashable {
+    enum DetailTab: Hashable {
         case live, history, charts, alarms
     }
 
@@ -68,6 +71,11 @@ struct ServerDetailNavigationView: View {
         .onAppear {
             nodeSelection.refresh()
             alarmsStore.refresh(node: node)
+            showRequestedTab()
+        }
+        // The same server may already be open, in which case this view isn't recreated and onAppear won't run.
+        .onChange(of: requestedTab) {
+            showRequestedTab()
         }
         .onChange(of: nodeSelection.selectedGuid) {
             alarmsStore.refresh(node: node)
@@ -130,6 +138,13 @@ struct ServerDetailNavigationView: View {
 
     private func openChart(_ chart: ServerChart) {
         path.append(chart)
+    }
+
+    private func showRequestedTab() {
+        guard let tab = requestedTab else { return }
+        selectedTab = tab
+        path = []
+        requestedTab = nil
     }
 }
 
@@ -375,17 +390,21 @@ struct ServerDetailView: View {
                         .accessibilityAddTraits(.isButton)
                         .accessibilityAction { openChart(chart) }
                         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        // Only in Live: in History the card holds a chart, where press and hold scrubs, and
+                        // the context menu's own long press would win. An empty menu shows nothing.
                         .contextMenu {
-                            Button {
-                                openChart(chart)
-                            } label: {
-                                Label("Open Chart", systemImage: "chart.xyaxis.line")
-                            }
-                            Button(role: .destructive) {
-                                viewModel.removeBookmark(id: chart.id)
-                                userSettings.bookmarks.removeAll { $0 == chart.id }
-                            } label: {
-                                Label("Unpin", systemImage: "pin.slash")
+                            if dataMode == .now {
+                                Button {
+                                    openChart(chart)
+                                } label: {
+                                    Label("Open Chart", systemImage: "chart.xyaxis.line")
+                                }
+                                Button(role: .destructive) {
+                                    viewModel.removeBookmark(id: chart.id)
+                                    userSettings.bookmarks.removeAll { $0 == chart.id }
+                                } label: {
+                                    Label("Unpin", systemImage: "pin.slash")
+                                }
                             }
                         }
                 }
